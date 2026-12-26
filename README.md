@@ -91,6 +91,8 @@ For detailed pictures for most of the clocks see the `docs` subdirectory.
 
 * Multiple clock faces can be loaded into the clocks flash memory. Switchable via clock menu (or MQTT messages)
 
+* Clock faces can be added, replaced, renamed, deleted and downloaded on a web page served by the clock, no USB cable needed (default build, see "Change the clock faces on a web page")
+
 * 12/24 hour view (switchable via clock menu)
 
 * WiFi connectivity with NTP server synchronization
@@ -388,7 +390,25 @@ In addition to the normal entities (see "Home Assistant integration"), the web s
 
 * Home Assistant (MQTT discovery) only; WPS, the generic/SmartNest MQTT mode and TLS need the classic build (without `-D WEB_SETUP_PORTAL`).
 * All clocks: same setup page and Home Assistant settings (the LED strip option only appears on the IPSTube; 80x160 displays use a smaller font). Tested on the ESP32-S3 IPSTube; the other clocks are build tested only - feedback is welcome.
-* The setup page is one gzip compressed page (~1 KB) served by the WebServer and DNSServer libraries of the ESP32 Arduino core. To change it, edit `tools/setup_page/setup_page.html` and run `python tools/setup_page/make_setup_page.py`.
+* The setup page (~1 KB) and the clock face page (~5 KB) are gzip compressed and served by the WebServer library of the ESP32 Arduino core (the setup also uses its DNSServer library). To change them, edit `setup_page.html` or `faces_page.html` in `tools/setup_page` and run `python tools/setup_page/make_setup_page.py`.
+
+#### 4.4.5 Change the clock faces on a web page
+
+With the web setup build, the clock faces can be changed from a phone or PC in the same network. The clock must be connected to your WiFi.
+
+1. Open the clock menu, go to *Clock faces* (the item before *Web setup*) and start it in the same way as the web setup (`+/-=start`, IPSTube: `Hold=start`).
+2. The clock shows its IP address, split into two lines. Open it in a browser with `http://` in front, e.g. `http://192.168.1.50`. The address stays on the display until the page is opened.
+3. *Select images*: choose ten images (PNG, JPG or BMP), one for each digit. They are sorted by the last number in the file name. Tap a digit in the preview to change a single image.
+4. Choose whether to add a new clock face or to replace one, enter a name and press *Upload*. The clock shows the new clock face right away and Home Assistant gets the new list a few seconds later.
+
+The page can also rename, delete and download clock faces.
+
+* **Image size:** The browser reduces images that are larger than the display (all ten by the same factor) and converts them to BMP files with up to 256 colors. Smaller images are centered, or enlarged if you tick the box.
+* **Limits:** Up to 9 clock faces, as long as there is enough free storage. While a clock face is replaced, there must be room for the old and the new one.
+* **Backup:** *Download* saves a clock face as a ZIP file. To restore it, unpack the file and upload the ten images. Flashing the complete firmware image (e.g. with the CMD files) or uploading the filesystem image replaces all clock faces on the clock, so **download your own clock faces first**.
+* **Power loss:** A change that was interrupted while it was being saved is finished at the next start.
+* **Security:** There is no password. While the page is running, everyone in your network can change the clock faces. It stops 15 minutes after the last use, with the button at the end of the page, or with the same menu item (`+/-=stop`, IPSTube: `Hold=stop`).
+* Not available with CLK files (`USE_CLK_FILES`) and in the classic build.
 
 ### 4.5 Restore backup
 
@@ -739,6 +759,8 @@ Both BMP (including palettized variants) and CLK files are handled. The script r
 
 ### 5.6.1 Custom clock faces from Bitmaps
 
+The easiest way is the web page of the clock, see "Change the clock faces on a web page". The following steps are only needed to put clock faces into the filesystem image of your own build.
+
 If you want to change the uploaded clock faces for the clock:
 
 * Create your own set of BMP files or select and copy some from the provided sets in the `assets/other graphics` subdirectory of this repo or download some from the internet (see below).
@@ -749,7 +771,7 @@ If you want to change the uploaded clock faces for the clock:
 
 * Name them `10.bmp` (for digit Zero) through `19.bmp` (for digit Nine); `20.bmp` to `29.bmp`, and so on. Note: There is no set 00-09.bmp!
 
-* You can add max 8 clock face sets in the moment (Due to a problem in the detection mechanism).
+* You can add max 9 clock face sets (max 8 with CLK files, due to a problem in the detection mechanism).
 
 * If needed, rename the generated files and put them in the `data` subdirectory.
 
@@ -849,7 +871,7 @@ After flashing the firmware, the clock will first try connect to the WiFi and th
 
 If the connection was successful the clock sends the discovery messages for HA and the device should be visible in the MQTT integration.
 
-Note: If you change your used clock faces in the `data` subdirectory, the `clockfaces.txt` in the `data` subdirectory needs to be changed too. This is, because the shown names in HA for the clock faces under "Main light" are hard coded and read from there.
+Note: If you change your used clock faces in the `data` subdirectory, the `clockfaces.txt` in the `data` subdirectory needs to be changed too. This is, because the shown names in HA for the clock faces under "Main light" are hard coded and read from there. The web page of the clock (see "Change the clock faces on a web page") does this automatically.
 
 No manual `MQTT_CLIENT` define is needed. The firmware now auto‑generates a stable, lower‑case device identifier from hardware data (MAC/model) and uses the namespace pattern `elekstubehax/<device_id>/...`. Ignore older documentation references instructing you to set `MQTT_CLIENT`.
 
