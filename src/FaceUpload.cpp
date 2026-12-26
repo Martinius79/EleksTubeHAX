@@ -3,6 +3,7 @@
 #ifdef CLOCK_FACE_STORE
 
 /*
+ *   GET  /                      the web page (gzip)
  *   GET  /faces                 clock faces, display size and free space as JSON
  *   GET  /img?n=<10..99>        download one image
  *   POST /begin                 start an upload, removes images of an unfinished one
@@ -19,6 +20,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include "SetupPortal.h"
+#include "FacesPage.h"
 
 static const uint32_t IDLE_TIMEOUT_MS = 15UL * 60UL * 1000UL; // since the last request
 static const size_t MAX_IMAGE_BYTES = 2048UL + (TFT_WIDTH * 3UL + 3UL) * TFT_HEIGHT; // 24 bit BMP, 2 KB for the headers
@@ -46,6 +48,13 @@ static uint8_t faceArg()
 {
   const long face = server->arg("face").toInt();
   return (face >= 1 && face <= TFTs::MAX_CLOCK_FACES) ? face : 0; // 0 is rejected by the TFTs functions
+}
+
+static void handlePage()
+{
+  lastRequestMs = millis();
+  server->sendHeader("Content-Encoding", "gzip");
+  server->send_P(200, "text/html", (const char *)FACES_PAGE_GZ, FACES_PAGE_GZ_LEN);
 }
 
 static void handleFaces()
@@ -167,6 +176,7 @@ bool faceUploadStart()
 
   stopRequested = false;
   server = new WebServer(80);
+  server->on("/", HTTP_GET, handlePage);
   server->on("/faces", HTTP_GET, handleFaces);
   server->on("/img", HTTP_GET, handleDownload);
   server->on("/img", HTTP_POST, handleImageDone, handleImageData);

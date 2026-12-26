@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clock faces</title>
+<style>
+body{font-family:sans-serif;margin:0;background:#111;color:#eee}
+main{max-width:560px;margin:auto;padding:16px}
+h1{font-size:1.3em}h2{font-size:1em;margin:24px 0 6px;color:#9cf}
+button{padding:8px 11px;margin:4px 6px 0 0;border:0;border-radius:6px;background:#335;color:#fff;font-size:.9em}
+button:disabled{opacity:.4}
+.go{background:#2a7;font-size:1em;padding:11px 16px}
+.f{display:flex;gap:12px;align-items:center;padding:8px;margin:8px 0;background:#1c1c1c;border-radius:8px}
+.on{outline:2px solid #2a7}
+.f img{width:45px;height:80px;object-fit:contain;background:#000}
+#pv{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:10px 0}
+#pv div{text-align:center;cursor:pointer;font-size:.85em}
+#pv canvas{width:100%;object-fit:contain;background:#000;border:1px solid #444;box-sizing:border-box}
+input[type=text],select{width:100%;box-sizing:border-box;padding:9px;margin-top:3px;font-size:1em;border-radius:6px;border:1px solid #555;background:#222;color:#eee}
+label{display:block;margin-top:10px;font-size:.9em}
+small{color:#999}
+#msg{position:sticky;top:0;padding:10px;background:#253;border-radius:6px}
+#msg.e{background:#722}
+</style></head><body><main>
+<h1>Clock faces</h1>
+<div id="msg" hidden></div>
+<div id="list"></div>
+<small id="free"></small>
+<h2>Upload a clock face</h2>
+<small>Select ten images (PNG, JPG or BMP), one for each digit. They are sorted by the number in the file name.</small>
+<p><button id="pick">Select images</button></p>
+<input type="file" id="files" accept="image/*,.bmp" multiple hidden>
+<input type="file" id="one" accept="image/*,.bmp" hidden>
+<div id="up" hidden>
+<div id="pv"></div>
+<small>Tap a digit to change its image.</small>
+<label><input type="checkbox" id="big"> Enlarge small images to the size of the display</label>
+<label>Save as<select id="to"></select></label>
+<label>Name<input type="text" id="name" maxlength="32"></label>
+<p><button class="go" id="send">Upload</button></p>
+</div>
+<h2>Finished?</h2>
+<button id="close">Close this page on the clock</button> <small>It also closes by itself after 15 minutes without use.</small>
+</main><script>
+const $=i=>document.getElementById(i);
+let S={faces:[]},img=[],bmp=[],tap=0,busy=false;
+function msg(t,e){$('msg').textContent=t;$('msg').className=e?'e':'';$('msg').hidden=!t;}
+function lock(b){busy=b;document.querySelectorAll('button').forEach(x=>x.disabled=b);}
+async function run(f){if(busy)return;lock(true);try{await f();}catch(e){msg(e.message=='Failed to fetch'?'No connection to the clock. Is the page still open on the clock?':e.message,1);}lock(false);}
+async function post(u,p,h,body){
+const r=await fetch(u+(p?'?'+new URLSearchParams(p):''),{method:'POST',headers:Object.assign({'X-Clock':'1'},h),body:body});
+if(!r.ok)throw Error(await r.text()||'Error '+r.status);
+}
+function btn(t,f){const b=document.createElement('button');b.textContent=t;b.onclick=()=>run(f);return b;}
+async function get(n){const r=await fetch('/img?n='+n);if(!r.ok)throw Error('Image '+n+' is missing');return r.blob();}
+async function load(){
+S=await(await fetch('/faces')).json();
+$('list').textContent='';$('to').textContent='';
+const pics=[];
+S.faces.forEach((n,i)=>{
+const k=i+1,d=document.createElement('div'),p=document.createElement('img'),t=document.createElement('div'),b=document.createElement('b');
+d.className='f'+(k==S.current?' on':'');b.textContent=n;
+t.append(b,document.createElement('br'),btn('Rename',()=>rename(k)),btn('Replace',()=>replace(k)),btn('Download',()=>save(k)));
+if(S.faces.length>1)t.append(btn('Delete',()=>del(k)));
+d.append(p,t);$('list').append(d);pics.push([p,k*10+8]);
+$('to').add(new Option('Replace: '+n,k));
+});
+if(S.faces.length<S.max)$('to').add(new Option('New clock face',S.faces.length+1,true,true));
+$('free').textContent=S.faces.length+' of '+S.max+' clock faces, '+Math.round(S.free/1024)+' KB free';
+target();
+for(const[p,n]of pics)try{p.src=URL.createObjectURL(await get(n));}catch(e){}
+}
+function target(){const k=+$('to').value;$('name').value=k<=S.faces.length?S.faces[k-1]:'';}
+function replace(k){$('to').value=k;target();$('files').click();}
+async function rename(k){const n=prompt('New name',S.faces[k-1]);if(n===null)return;await post('/rename',{face:k,name:n});msg('Renamed.');await load();}
+async function del(k){if(!confirm('Delete "'+S.faces[k-1]+'"?'))return;await post('/delete',{face:k});msg('Deleted.');await load();}
+
+function crc(a){let c=-1;for(const x of a){c^=x;for(let k=0;k<8;k++)c=c>>>1^(c&1?0xEDB88320:0);}return~c>>>0;}
+function zip(fs){
+const out=[],dir=[];let pos=0,len=0;
+for(const[name,a]of fs){
+const n=new TextEncoder().encode(name),h=new DataView(new ArrayBuffer(26));
+h.setUint16(0,20,true);h.setUint16(8,33,true);h.setUint32(10,crc(a),true);h.setUint32(14,a.length,true);h.setUint32(18,a.length,true);h.setUint16(22,n.length,true);
+const e=new DataView(new ArrayBuffer(14));e.setUint32(10,pos,true);
+out.push('PK\x03\x04',h,n,a);dir.push('PK\x01\x02\x14\x00',h,e,n);
+pos+=30+n.length+a.length;len+=46+n.length;
+}
+const z=new DataView(new ArrayBuffer(18));z.setUint16(4,fs.length,true);z.setUint16(6,fs.length,true);z.setUint32(8,len,true);z.setUint32(12,pos,true);
+return new Blob([...out,...dir,'PK\x05\x06',z],{type:'application/zip'});
+}
+async function save(k){
+const fs=[];
+for(let d=0;d<10;d++){msg('Downloading '+(d+1)+' of 10...');fs.push([d+'.bmp',new Uint8Array(await(await get(k*10+d)).arrayBuffer())]);}
+const a=document.createElement('a');a.href=URL.createObjectURL(zip(fs));a.download=S.faces[k-1].replace(/[^\w -]/g,'_')+'.zip';a.click();
+msg('Downloaded. To restore it, unpack the ZIP file and upload the ten images.');
+}
+
+async function open(f){
+const i=new Image();i.src=URL.createObjectURL(f);
+try{await i.decode();}catch(e){throw Error(f.name+' is not a supported image');}
+return i;
+}
+function order(fs){
+const num=f=>{const m=f.name.match(/\d+/g);return m?+m[m.length-1]:-1;};
+const by=[];fs.forEach(f=>{const n=num(f);if(n>=0)by[n%10]=f;});
+if(Object.keys(by).length==10)return by;
+return fs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+}
+async function choose(list){
+const fs=[...list];if(!fs.length)return;
+if(fs.length!=10)throw Error('Please select exactly ten images ('+fs.length+' selected).');
+const a=[];for(const f of order(fs))a.push(await open(f));
+img=a;msg('');draw();$('up').hidden=false;$('up').scrollIntoView();
+}
+function draw(){
+const w=Math.max(...img.map(i=>i.naturalWidth)),h=Math.max(...img.map(i=>i.naturalHeight));
+let s=Math.min(S.w/w,S.h/h);if(s>1&&!$('big').checked)s=1;
+$('pv').textContent='';
+bmp=img.map((i,d)=>{
+const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true}),t=document.createElement('div');
+c.width=S.w;c.height=S.h;c.style.aspectRatio=S.w+'/'+S.h;
+const W=Math.max(1,Math.min(S.w,Math.round(i.naturalWidth*s))),H=Math.max(1,Math.min(S.h,Math.round(i.naturalHeight*s)));
+x.fillRect(0,0,S.w,S.h);x.imageSmoothingQuality='high';
+const X=(S.w-W)>>1,Y=(S.h-H)>>1;
+x.drawImage(i,X,Y,W,H);
+const p=x.getImageData(X,Y,W,H),b=pack(p);x.putImageData(p,X,Y);
+t.append(c,''+d);t.onclick=()=>{if(!busy){tap=d;$('one').click();}};$('pv').append(t);
+return b;
+});
+}
+
+function palette(m){
+let box=[[...m.values()]];
+while(box.length<256){
+let bi=-1,bs=0,bc=0;
+box.forEach((b,i)=>{if(b.length<2)return;for(let c=0;c<3;c++){let lo=255,hi=0,n=0;for(const e of b){if(e[c]<lo)lo=e[c];if(e[c]>hi)hi=e[c];n+=e[3];}const v=(hi-lo)*Math.sqrt(n);if(v>bs){bs=v;bi=i;bc=c;}}});
+if(bi<0)break;
+const b=box[bi].sort((p,q)=>p[bc]-q[bc]);
+let half=b.reduce((s,e)=>s+e[3],0)/2,k=0;
+do{half-=b[k++][3];}while(half>0&&k<b.length-1);
+box.splice(bi,1,b.slice(0,k),b.slice(k));
+}
+return box.map(b=>{let n=0,s=[0,0,0];for(const e of b){n+=e[3];for(let c=0;c<3;c++)s[c]+=e[c]*e[3];}return s.map(v=>Math.round(v/n));});
+}
+function pack(p){
+const a=p.data,w=p.width,h=p.height,ix=new Uint8Array(w*h),M=[248,252,248],m=new Map();
+const key=i=>(a[i]&248)<<16|(a[i+1]&252)<<8|a[i+2]&248;
+for(let i=0;i<a.length;i+=4){const k=key(i),e=m.get(k);if(e)e[3]++;else m.set(k,[a[i]&248,a[i+1]&252,a[i+2]&248,1]);}
+let pal;
+if(m.size<=256){
+pal=[...m.values()];const at=new Map([...m.keys()].map((k,i)=>[k,i]));
+for(let i=0;i<w*h;i++)ix[i]=at.get(key(i*4));
+}else{
+pal=palette(m);
+const f=Float32Array.from(a),near=new Map();
+for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+const i=(y*w+x)*4,v=[0,1,2].map(c=>Math.max(0,Math.min(255,Math.round(f[i+c])))),k=v[0]<<16|v[1]<<8|v[2];
+let j=near.get(k);
+if(j===undefined){let bd=1e9;pal.forEach((q,n)=>{const r=q[0]-v[0],g=q[1]-v[1],b=q[2]-v[2],d=2*r*r+4*g*g+3*b*b;if(d<bd){bd=d;j=n;}});near.set(k,j);}
+ix[y*w+x]=j;
+for(let c=0;c<3;c++){
+const e=(v[c]-pal[j][c])/16;
+if(x+1<w)f[i+4+c]+=e*7;
+if(y+1<h){if(x)f[i+w*4-4+c]+=e*3;f[i+w*4+c]+=e*5;if(x+1<w)f[i+w*4+4+c]+=e;}
+}
+}
+}
+for(let i=0;i<w*h;i++){for(let c=0;c<3;c++)a[i*4+c]=pal[ix[i]][c]&M[c];a[i*4+3]=255;}
+const bits=pal.length<=16?4:8,line=(bits*w+31>>5)*4,off=54+pal.length*4,o=new Uint8Array(off+line*h),v=new DataView(o.buffer);
+o[0]=66;o[1]=77;v.setUint32(2,o.length,true);v.setUint32(10,off,true);v.setUint32(14,40,true);v.setInt32(18,w,true);v.setInt32(22,h,true);v.setUint16(26,1,true);v.setUint16(28,bits,true);v.setUint32(34,line*h,true);v.setUint32(46,pal.length,true);
+pal.forEach((q,n)=>{o[54+n*4]=q[2];o[55+n*4]=q[1];o[56+n*4]=q[0];});
+for(let y=0;y<h;y++)for(let x=0;x<w;x++){const n=ix[(h-1-y)*w+x],q=off+y*line;if(bits==8)o[q+x]=n;else o[q+(x>>1)]|=x&1?n:n<<4;}
+return o;
+}
+
+async function send(){
+const k=+$('to').value,n=$('name').value.trim();
+if(!n){$('name').focus();throw Error('Please enter a name.');}
+if(k<=S.faces.length&&!confirm('Replace "'+S.faces[k-1]+'"?'))return;
+const need=bmp.reduce((s,b)=>s+Math.ceil(b.length/4096)*4096,0)+16384;
+if(need>S.free)throw Error('Not enough storage: '+Math.round(need/1024)+' KB needed, '+Math.round(S.free/1024)+' KB free. Delete a clock face first.');
+await post('/begin');
+for(let d=0;d<10;d++){msg('Uploading '+(d+1)+' of 10...');await post('/img',null,{'X-Digit':''+d,'Content-Type':'application/octet-stream'},bmp[d]);}
+msg('Saving...');
+await post('/commit',{face:k,name:n});
+$('up').hidden=true;msg('Done. The clock now shows "'+n+'".');await load();
+}
+$('pick').onclick=()=>$('files').click();
+$('files').onchange=e=>run(async()=>{const l=[...e.target.files];e.target.value='';await choose(l);});
+$('one').onchange=e=>run(async()=>{const f=e.target.files[0];e.target.value='';if(f){img[tap]=await open(f);draw();}});
+$('big').onchange=draw;$('to').onchange=target;
+$('send').onclick=()=>run(send);
+$('close').onclick=()=>run(async()=>{await post('/close');document.querySelector('main').textContent='Closed. To open the page again, start it on the clock.';});
+run(load);
+</script></body></html>
