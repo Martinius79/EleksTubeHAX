@@ -20,6 +20,7 @@
 #include "TFTs.h"
 #include "WiFi_WPS.h"
 #include "SetupPortal.h"
+#include "FaceUpload.h"
 #include "CountdownMode.h"
 
 #ifdef GEOLOCATION_ENABLED
@@ -209,6 +210,20 @@ void setupMenu(void);
 #ifdef DIMMING
 bool isNightTime(uint8_t current_hour);
 bool checkDimmingNeeded(void);
+#endif
+
+#ifdef CLOCK_FACE_STORE
+// Called from the clock face web page (FaceUpload.cpp).
+void clockFacesChanged(uint8_t selectFace, uint8_t deletedFace)
+{
+  if (deletedFace > 0)
+    uclock.clockFaceDeleted(deletedFace);
+  if (selectFace > 0)
+    uclock.setClockGraphicsIdx(selectFace);
+  tfts.current_graphic = uclock.getActiveGraphicIdx();
+  stored_config.save();
+  updateClockDisplay(TFTs::force); // Redraw everything
+}
 #endif
 
 //-----------------------------------------------------------------------
@@ -418,6 +433,9 @@ void loop()
   WifiReconnect(); // If not connected to WiFi, attempt to reconnect
 #ifdef WEB_SETUP_PORTAL
   hax.loop(); // delayed save of changed runtime settings
+#endif
+#ifdef CLOCK_FACE_STORE
+  faceUploadLoop(); // web page to manage the clock faces, only if it was started
 #endif
 
 #if defined(MQTT_PLAIN_ENABLED) || defined(MQTT_HOME_ASSISTANT)

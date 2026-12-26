@@ -221,7 +221,7 @@ static void showOnScreens(const char *apName)
 #endif
 }
 
-static String jsonString(const String &s)
+String jsonString(const String &s)
 {
   String out = "\"";
   for (size_t i = 0; i < s.length(); i++)

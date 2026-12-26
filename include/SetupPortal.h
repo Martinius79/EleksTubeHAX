@@ -66,6 +66,9 @@ bool wifiHasSavedCredentials();
 // Restarts the clock when something was saved. Returns only if nothing was configured (timeout / exit).
 bool runSetupPortal(bool atBoot);
 
+// Quoted and escaped JSON string.
+String jsonString(const String &s);
+
 
 // Implemented in main.cpp.
 void dimmingSettingsChanged();
