@@ -336,11 +336,13 @@ bool TFTs::LoadImageIntoBuffer(uint8_t file_index)
   }
 
   uint32_t seekOffset, headerSize, paletteSize = 0;
-  int16_t w, h, row, col;
+  int32_t w, h; // 32 bit like in the file, so oversized values are not truncated before the check
+  int16_t row, col;
   uint16_t r, g, b, bitDepth;
 
   // black background - clear whole buffer
   memset(UnpackedImageBuffer, '\0', sizeof(UnpackedImageBuffer));
+  FileInBuffer = 255; // the previous image is gone; set again only after the new one is loaded completely
 
   uint16_t magic = read16(bmpFS);
   if (magic == 0xFFFF)
@@ -368,6 +370,14 @@ bool TFTs::LoadImageIntoBuffer(uint8_t file_index)
   read16(bmpFS);              // color planes (must be 1)
   bitDepth = read16(bmpFS);
 
+  // The image must fit into the buffer. A negative height (top-down BMP) is not supported.
+  if (w < 1 || w > TFT_WIDTH || h < 1 || h > TFT_HEIGHT)
+  {
+    Serial.printf("Image size not supported: %s is %ld x %ld, max. %d x %d\n", filename, (long)w, (long)h, TFT_WIDTH, TFT_HEIGHT);
+    bmpFS.close();
+    return (false);
+  }
+
   // center image on the display
   int16_t x = (TFT_WIDTH - w) / 2;
   int16_t y = (TFT_HEIGHT - h) / 2;
@@ -393,7 +403,17 @@ bool TFTs::LoadImageIntoBuffer(uint8_t file_index)
     return (false);
   }
 
-  uint32_t palette[256];
+  const uint32_t lineSize = ((bitDepth * w + 31) >> 5) * 4;
+  const uint32_t fileSize = bmpFS.size();
+  if (seekOffset > fileSize || fileSize - seekOffset < lineSize * h)
+  {
+    Serial.print("BMP file is incomplete: ");
+    Serial.println(filename);
+    bmpFS.close();
+    return (false);
+  }
+
+  uint32_t palette[256] = {}; // colors missing in the file are black
   if (bitDepth <= 8) // 1,4,8 bit bitmap: read color palette
   {
     read32(bmpFS);
@@ -401,7 +421,14 @@ bool TFTs::LoadImageIntoBuffer(uint8_t file_index)
     read32(bmpFS); // size, w resolution, h resolution
     paletteSize = read32(bmpFS);
     if (paletteSize == 0)
-      paletteSize = pow(2, bitDepth); // if 0, size is 2^bitDepth
+      paletteSize = 1UL << bitDepth; // if 0, size is 2^bitDepth
+    if (paletteSize > (1UL << bitDepth))
+    {
+      Serial.print("BMP palette is too large: ");
+      Serial.println(filename);
+      bmpFS.close();
+      return (false);
+    }
     bmpFS.seek(14 + headerSize);      // start of color palette
     for (uint16_t i = 0; i < paletteSize; i++)
     {
@@ -411,7 +438,6 @@ bool TFTs::LoadImageIntoBuffer(uint8_t file_index)
 
   bmpFS.seek(seekOffset);
 
-  uint32_t lineSize = ((bitDepth * w + 31) >> 5) * 4;
   uint8_t lineBuffer[lineSize];
 
   // row is decremented as the BMP image is drawn bottom up
@@ -521,11 +547,13 @@ bool TFTs::LoadImageIntoBuffer(uint8_t file_index)
     return (false);
   }
 
-  int16_t w, h, row, col;
+  uint16_t w, h;
+  int16_t row, col;
   uint16_t r, g, b;
 
   // black background - clear whole buffer
   memset(UnpackedImageBuffer, '\0', sizeof(UnpackedImageBuffer));
+  FileInBuffer = 255; // the previous image is gone; set again only after the new one is loaded completely
 
   uint16_t magic = read16(bmpFS);
   if (magic == 0xFFFF)
@@ -546,6 +574,22 @@ bool TFTs::LoadImageIntoBuffer(uint8_t file_index)
 
   w = read16(bmpFS);
   h = read16(bmpFS);
+
+  // The image must fit into the buffer.
+  if (w < 1 || w > TFT_WIDTH || h < 1 || h > TFT_HEIGHT)
+  {
+    Serial.printf("Image size not supported: %s is %u x %u, max. %d x %d\n", filename, w, h, TFT_WIDTH, TFT_HEIGHT);
+    bmpFS.close();
+    return (false);
+  }
+
+  if (bmpFS.size() < 6UL + 2UL * w * h) // 6 bytes header, 2 bytes per pixel
+  {
+    Serial.print("CLK file is incomplete: ");
+    Serial.println(filename);
+    bmpFS.close();
+    return (false);
+  }
 
   // center image on the display
   int16_t x = (TFT_WIDTH - w) / 2;
