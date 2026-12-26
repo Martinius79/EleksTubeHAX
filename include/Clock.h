@@ -76,6 +76,12 @@ public:
 
     config->selected_graphic = set;
   }
+  // Keep the same clock face selected after another one was deleted and the following ones moved up.
+  void clockFaceDeleted(uint8_t deleted)
+  {
+    const int8_t selected = getActiveGraphicIdx();
+    setClockGraphicsIdx(selected > deleted ? selected - 1 : selected);
+  }
 
   // Proxy C functions from TimeLib.h
   // I really wish it were a class we could just subclass, but here we are.

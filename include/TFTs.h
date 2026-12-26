@@ -8,6 +8,11 @@
 #include <TFT_eSPI.h>
 #include "ChipSelect.h"
 
+// Clock faces can be changed at runtime (src/ClockFaceStore.cpp). BMP only.
+#if defined(WEB_SETUP_PORTAL) && !defined(USE_CLK_FILES)
+#define CLOCK_FACE_STORE
+#endif
+
 class TFTs : public TFT_eSPI
 {
 public:
@@ -57,6 +62,7 @@ public:
   // Unified display controller (type selected at compile time via #ifdef inside ChipSelect).
   ChipSelect chip_select;
 
+  const static uint8_t MAX_CLOCK_FACES = 9;
   uint8_t NumberOfClockFaces = 0;
   void LoadNextImage();
   void InvalidateImageInBuffer(); // force reload from Flash with new dimming settings
@@ -64,6 +70,18 @@ public:
 
   String clockFaceToName(uint8_t clockFace);
   uint8_t nameToClockFace(String name);
+
+#ifdef CLOCK_FACE_STORE
+  // Change the clock faces at runtime. These functions return nullptr on success, otherwise an error text.
+  // Upload: prepareClockFaceUpload(), write the ten files stagedImagePath(0..9), then commitClockFace().
+  // The caller has to redraw the clock and update the selected clock face afterwards.
+  static String stagedImagePath(uint8_t digit);
+  bool isValidImage(const char *path);
+  const char *prepareClockFaceUpload();
+  const char *commitClockFace(uint8_t clockFace, String name); // replace, or add with NumberOfClockFaces + 1
+  const char *renameClockFace(uint8_t clockFace, String name);
+  const char *deleteClockFace(uint8_t clockFace); // the following clock faces move up
+#endif
 
 private:
   uint8_t digits[NUM_DIGITS];
@@ -76,11 +94,30 @@ private:
   uint16_t read16(fs::File &f);
   uint32_t read32(fs::File &f);
 
+#ifndef USE_CLK_FILES
+  struct BmpHeader
+  {
+    int32_t width, height;
+    uint16_t bitDepth;
+    uint32_t dataOffset, lineSize;
+    uint32_t paletteOffset, paletteSize;
+  };
+  bool readBmpHeader(fs::File &f, BmpHeader &bmp);
+#endif
+
+#ifdef CLOCK_FACE_STORE
+  void recoverClockFaces();
+  void discardStagedImages();
+  const char *checkClockFaceName(String &name, uint8_t clockFace);
+  const char *startJob(char operation, uint8_t clockFace, const String *names, uint8_t count);
+  bool runJob();
+#endif
+
   static uint16_t UnpackedImageBuffer[TFT_HEIGHT][TFT_WIDTH];
   uint8_t FileInBuffer = 255; // invalid, always load first image
   uint8_t NextFileRequired = 0;
 
-  String patterns_str[9] = {"1", "2", "3", "4", "5", "6", "7", "8", "9"};
+  String patterns_str[MAX_CLOCK_FACES] = {"1", "2", "3", "4", "5", "6", "7", "8", "9"};
   void loadClockFacesNames();
 };
 
