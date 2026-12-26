@@ -224,6 +224,46 @@ void clockFacesChanged(uint8_t selectFace, uint8_t deletedFace)
   stored_config.save();
   updateClockDisplay(TFTs::force); // Redraw everything
 }
+
+void clockFaceListChanged()
+{
+  MQTTClockFacesChanged();
+}
+
+// Menu text: how to start the web page or, while it is running, its address.
+void drawClockFacesMenu(bool startFailed = false)
+{
+  setupMenu();
+  if (faceUploadActive())
+  {
+    const IPAddress ip = WiFi.localIP(); // split into two lines, too long for one
+#ifndef DISPLAY_SMALL
+    tfts.println("Open page:");
+#endif
+    tfts.printf("%u.%u.\n%u.%u\n", ip[0], ip[1], ip[2], ip[3]);
+  }
+  else
+    tfts.println(startFailed ? "No WiFi!" : "Clock faces");
+#ifdef ONE_BUTTON_ONLY_MENU
+  tfts.println(faceUploadActive() ? "Hold=stop" : "Hold=start");
+#else
+  tfts.println(faceUploadActive() ? "+/-=stop" : "+/-=start");
+#endif
+}
+
+// Keep the address on the display until the page was opened in a browser (or the user leaves the menu).
+void keepPageAddressVisible()
+{
+  static uint32_t lastDrawMs = 0;
+  if (menu.getState() != Menu::clock_faces || !faceUploadActive() || faceUploadPageOpened())
+    return;
+  menu.keepOpen();
+  if ((millis() - lastDrawMs) > 10000UL && tfts.isEnabled() && !countdownShowing())
+  { // the digit behind the text may have been redrawn
+    lastDrawMs = millis();
+    drawClockFacesMenu();
+  }
+}
 #endif
 
 //-----------------------------------------------------------------------
@@ -436,6 +476,7 @@ void loop()
 #endif
 #ifdef CLOCK_FACE_STORE
   faceUploadLoop(); // web page to manage the clock faces, only if it was started
+  keepPageAddressVisible();
 #endif
 
 #if defined(MQTT_PLAIN_ENABLED) || defined(MQTT_HOME_ASSISTANT)
@@ -1040,6 +1081,21 @@ void loop()
         tfts.println("Left=WPS");
       }
 #endif
+#ifdef CLOCK_FACE_STORE
+      // web page to manage the clock faces
+      else if (menu_state == Menu::clock_faces)
+      {
+        bool startFailed = false;
+        if (menu_change != 0)
+        { // button was pressed (long press on a one-button clock)
+          if (faceUploadActive())
+            faceUploadStop();
+          else
+            startFailed = !faceUploadStart();
+        }
+        drawClockFacesMenu(startFailed);
+      }
+#endif
 #ifdef WEB_SETUP_PORTAL
       // WiFi + Home Assistant MQTT setup web page
       else if (menu_state == Menu::start_setup)
@@ -1047,6 +1103,9 @@ void loop()
         if (menu_change != 0)
         { // button was pressed (long press on a one-button clock)
           Serial.println("Web setup request");
+#ifdef CLOCK_FACE_STORE
+          faceUploadStop(); // uses the same port
+#endif
           runSetupPortal(false); // restarts the clock when finished
         }
         setupMenu();

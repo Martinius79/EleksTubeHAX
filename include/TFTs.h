@@ -8,11 +8,6 @@
 #include <TFT_eSPI.h>
 #include "ChipSelect.h"
 
-// Clock faces can be changed at runtime (src/ClockFaceStore.cpp). BMP only.
-#if defined(WEB_SETUP_PORTAL) && !defined(USE_CLK_FILES)
-#define CLOCK_FACE_STORE
-#endif
-
 class TFTs : public TFT_eSPI
 {
 public:

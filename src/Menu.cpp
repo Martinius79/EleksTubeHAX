@@ -259,6 +259,9 @@ const String Menu::state_str[Menu::num_states] = {
     "utc_offset_hour",
     "utc_offset_15m",
     "selected_graphic",
+#ifdef CLOCK_FACE_STORE
+    "clock_faces",
+#endif
 #ifdef WEB_SETUP_PORTAL
     "start_setup",
 #endif

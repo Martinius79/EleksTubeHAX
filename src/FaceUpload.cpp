@@ -23,11 +23,14 @@
 #include "FacesPage.h"
 
 static const uint32_t IDLE_TIMEOUT_MS = 15UL * 60UL * 1000UL; // since the last request
+static const uint32_t REPORT_DELAY_MS = 5000UL;              // since the last request
 static const size_t MAX_IMAGE_BYTES = 2048UL + (TFT_WIDTH * 3UL + 3UL) * TFT_HEIGHT; // 24 bit BMP, 2 KB for the headers
 
 static WebServer *server = nullptr;
 static uint32_t lastRequestMs = 0;
 static bool stopRequested = false;
+static bool pageOpened = false;
+static bool listChanged = false; // not reported with clockFaceListChanged() yet
 
 static fs::File uploadFile;
 static const char *uploadError = nullptr;
@@ -44,6 +47,20 @@ static bool isOwnRequest()
   return server->hasHeader("X-Clock") && server->header("X-Clock").length() > 0;
 }
 
+static void applyChange(uint8_t selectFace, uint8_t deletedFace)
+{
+  listChanged = true;
+  clockFacesChanged(selectFace, deletedFace);
+}
+
+static void reportChanges()
+{
+  if (!listChanged)
+    return;
+  listChanged = false;
+  clockFaceListChanged();
+}
+
 static uint8_t faceArg()
 {
   const long face = server->arg("face").toInt();
@@ -53,6 +70,7 @@ static uint8_t faceArg()
 static void handlePage()
 {
   lastRequestMs = millis();
+  pageOpened = true;
   server->sendHeader("Content-Encoding", "gzip");
   server->send_P(200, "text/html", (const char *)FACES_PAGE_GZ, FACES_PAGE_GZ_LEN);
 }
@@ -140,7 +158,7 @@ static void handleCommit()
   const char *error = isOwnRequest() ? tfts.commitClockFace(face, server->arg("name")) : "Not allowed";
   sendResult(error);
   if (!error)
-    clockFacesChanged(face, 0);
+    applyChange(face, 0);
 }
 
 static void handleRename()
@@ -148,7 +166,7 @@ static void handleRename()
   const char *error = isOwnRequest() ? tfts.renameClockFace(faceArg(), server->arg("name")) : "Not allowed";
   sendResult(error);
   if (!error)
-    clockFacesChanged(0, 0);
+    applyChange(0, 0);
 }
 
 static void handleDelete()
@@ -157,7 +175,7 @@ static void handleDelete()
   const char *error = isOwnRequest() ? tfts.deleteClockFace(face) : "Not allowed";
   sendResult(error);
   if (!error)
-    clockFacesChanged(0, face);
+    applyChange(0, face);
 }
 
 static void handleClose()
@@ -175,6 +193,7 @@ bool faceUploadStart()
     return false;
 
   stopRequested = false;
+  pageOpened = false;
   server = new WebServer(80);
   server->on("/", HTTP_GET, handlePage);
   server->on("/faces", HTTP_GET, handleFaces);
@@ -203,12 +222,18 @@ void faceUploadStop()
   if (uploadFile)
     uploadFile.close();
   tfts.prepareClockFaceUpload(); // removes images of an unfinished upload
+  reportChanges();
   Serial.println("Clock face web page stopped.");
 }
 
 bool faceUploadActive()
 {
   return server != nullptr;
+}
+
+bool faceUploadPageOpened()
+{
+  return pageOpened;
 }
 
 void faceUploadLoop()
@@ -219,6 +244,8 @@ void faceUploadLoop()
     server->handleClient();
   if (stopRequested || (millis() - lastRequestMs) > IDLE_TIMEOUT_MS)
     faceUploadStop();
+  else if ((millis() - lastRequestMs) > REPORT_DELAY_MS)
+    reportChanges();
 }
 
 #endif // CLOCK_FACE_STORE

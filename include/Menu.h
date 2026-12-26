@@ -28,6 +28,9 @@ public:
     utc_offset_hour,     // Change the UTC offset by an hour.
     utc_offset_15m,      // Change the UTC offset by 15 minutes.
     selected_graphic,    // Select clock "font" 0...9 -> first char in file name "00.bmp to 90.bmp".
+#ifdef CLOCK_FACE_STORE
+    clock_faces,         // open the web page to manage the clock faces
+#endif
 #ifdef WEB_SETUP_PORTAL
     start_setup,         // open the WiFi / MQTT web setup page (long press)
 #endif
@@ -55,6 +58,7 @@ public:
   const static String state_str[num_states];
 
   states getState() { return (state); }
+  void keepOpen() { millis_last_button_press = millis(); } // restart the idle timeout
   int8_t getChange() { return (change); }
 
   String getStateStr() { return state_str[state]; }

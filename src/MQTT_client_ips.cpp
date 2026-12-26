@@ -1125,6 +1125,12 @@ void MQTTPeriodicReportBack()
 }
 
 #ifdef MQTT_HOME_ASSISTANT
+void MQTTClockFacesChanged()
+{
+  discoveryReported = false; // contains the names of the clock faces, sent again in the next free time
+  LastSentMainGraphic = -1;  // the state contains the name of the current clock face
+}
+
 bool MQTTReportDiscovery()
 {
   JsonDocument discovery;

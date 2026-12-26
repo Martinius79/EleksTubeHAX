@@ -101,6 +101,9 @@ bool MQTTStart(bool restart);
 void MQTTLoopFrequently();
 void MQTTLoopInFreeTime();
 void MQTTReportBackEverything(bool force);
+#ifdef MQTT_HOME_ASSISTANT
+void MQTTClockFacesChanged(); // send the list of clock faces to Home Assistant again
+#endif
 
 #ifdef COUNTDOWN_MODE
 // Countdown command from Home Assistant (countdown/set), processed in the main loop.

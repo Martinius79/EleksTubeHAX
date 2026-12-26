@@ -55,6 +55,11 @@
 #endif
 #endif // WEB_SETUP_PORTAL
 
+// Clock faces can be changed at runtime on a web page (src/ClockFaceStore.cpp, src/FaceUpload.cpp). BMP only.
+#if defined(WEB_SETUP_PORTAL) && !defined(USE_CLK_FILES)
+#define CLOCK_FACE_STORE
+#endif
+
 // The countdown mode is started from Home Assistant, so it needs the Home Assistant MQTT client.
 #if defined(COUNTDOWN_MODE) && !defined(MQTT_HOME_ASSISTANT)
 #error "COUNTDOWN_MODE needs MQTT_HOME_ASSISTANT (or the web setup build, which always enables it)."
